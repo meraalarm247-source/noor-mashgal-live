@@ -1,0 +1,6 @@
+{
+  "name": "Mashgal Haifat Noor",
+  "description": "Tailoring shop management, Karigar hisaab, and customer udhaar ledger PWA for Mashgal Haifat Noor.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
