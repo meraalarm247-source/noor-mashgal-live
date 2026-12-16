@@ -806,7 +806,18 @@ export default function App() {
               : {}),
             createdAt: Timestamp.now(),
           });
-          pushToast('Work Added', `${title} · SAR ${bookedAmount}`, 'emerald');
+          pushToast(
+            photoBase64 ? 'Work + Photo Added' : 'Work Added (No Photo)',
+            `${title} · SAR ${bookedAmount}`,
+            'emerald'
+          );
+        }}
+        onUpdateWorkPhoto={async (workId, photoBase64) => {
+          await updateDoc(doc(worksColRef(), workId), {
+            photoBase64,
+            photoUploadedAt: Timestamp.now(),
+          });
+          pushToast('Photo Uploaded', 'Tasveer save ho gayi hai.', 'emerald');
         }}
         onDeleteWork={async (workId) => {
           await deleteDoc(doc(worksColRef(), workId));

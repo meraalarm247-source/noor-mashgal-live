@@ -173,13 +173,18 @@ export function normalizePhotoSrc(photo?: string | null): string | undefined {
   return `data:image/jpeg;base64,${trimmed}`;
 }
 
+function stripDataUrlPrefix(dataUrl: string): string {
+  const idx = dataUrl.indexOf('base64,');
+  return idx >= 0 ? dataUrl.slice(idx + 7) : dataUrl;
+}
+
 function encodeCanvasUnderLimit(canvas: HTMLCanvasElement, initialQuality: number): string {
   const qualities = [initialQuality, 0.5, 0.36];
   for (const q of qualities) {
     const out = canvas.toDataURL('image/jpeg', q);
-    if (out.length <= 260_000) return out;
+    if (out.length <= 240_000) return stripDataUrlPrefix(out);
   }
-  return canvas.toDataURL('image/jpeg', 0.3);
+  return stripDataUrlPrefix(canvas.toDataURL('image/jpeg', 0.28));
 }
 
 export async function compressImageToBase64(file: File, maxDim = 720, quality = 0.65): Promise<string> {

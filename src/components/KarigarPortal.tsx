@@ -6,7 +6,6 @@ import {
   ChevronDown,
   ChevronUp,
   FileDown,
-  Image as ImageIcon,
   Languages,
   LogOut,
   Megaphone,
@@ -57,6 +56,7 @@ interface KarigarPortalProps {
   onRequestNotifications: () => Promise<void>;
   onSignOut: () => Promise<void>;
   onAddWork: (data: { title: string; bookedAmount: number; photoBase64?: string }) => Promise<void>;
+  onUpdateWorkPhoto: (workId: string, photoBase64: string) => Promise<void>;
   onDeleteWork: (workId: string) => Promise<void>;
   onRequestSpecialShare: (work: WorkItem, requestedPercentage: number, note: string) => Promise<void>;
   onRespondEditRequest: (req: EditRequest, work: WorkItem | undefined, approve: boolean) => Promise<void>;
@@ -78,6 +78,7 @@ export const KarigarPortal: React.FC<KarigarPortalProps> = ({
   onRequestNotifications,
   onSignOut,
   onAddWork,
+  onUpdateWorkPhoto,
   onDeleteWork,
   onRequestSpecialShare,
   onRespondEditRequest,
@@ -473,9 +474,28 @@ export const KarigarPortal: React.FC<KarigarPortalProps> = ({
                             />
                           </button>
                         ) : (
-                          <div className="h-16 w-16 shrink-0 rounded-2xl border border-[#D4AF37]/20 bg-[#FDFBF7] dark:bg-[#140D0D] flex items-center justify-center opacity-50">
-                            <ImageIcon className="h-6 w-6 text-[#D4AF37]" />
-                          </div>
+                          <label className="relative h-16 w-16 shrink-0 rounded-2xl border border-dashed border-[#D4AF37]/40 bg-[#FDFBF7] dark:bg-[#140D0D] flex items-center justify-center cursor-pointer hover:border-[#D4AF37]">
+                            <Camera className="h-5 w-5 text-[#D4AF37]" />
+                            <input
+                              type="file"
+                              accept="image/*"
+                              aria-label={tr.addPhoto}
+                              className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
+                              onChange={async (e) => {
+                                const input = e.currentTarget;
+                                const file = input.files?.[0];
+                                if (!file) return;
+                                try {
+                                  const b64 = await compressImageToBase64(file, 720, 0.65);
+                                  await onUpdateWorkPhoto(w.id, b64);
+                                } catch (err) {
+                                  setPhotoError((err as Error).message || 'Photo upload failed');
+                                } finally {
+                                  input.value = '';
+                                }
+                              }}
+                            />
+                          </label>
                         )}
 
                         <div className="min-w-0 flex-1">
@@ -597,9 +617,12 @@ export const KarigarPortal: React.FC<KarigarPortalProps> = ({
               const amt = Number(bookedAmount);
               if (!title.trim() || !amt || amt <= 0) return;
               setSubmitting(true);
+              setPhotoError(null);
               try {
                 await onAddWork({ title: title.trim(), bookedAmount: amt, photoBase64 });
                 setShowAddWork(false);
+              } catch (err) {
+                setPhotoError((err as Error).message || 'Failed to save work');
               } finally {
                 setSubmitting(false);
               }
@@ -657,7 +680,6 @@ export const KarigarPortal: React.FC<KarigarPortalProps> = ({
                   onChange={async (e) => {
                     const input = e.currentTarget;
                     const file = input.files?.[0];
-                    input.value = '';
                     if (!file) return;
                     setPhotoError(null);
                     setCompressing(true);
@@ -668,6 +690,7 @@ export const KarigarPortal: React.FC<KarigarPortalProps> = ({
                       setPhotoBase64(undefined);
                       setPhotoError((err as Error).message || 'Could not process photo');
                     } finally {
+                      input.value = '';
                       setCompressing(false);
                     }
                   }}
@@ -679,7 +702,7 @@ export const KarigarPortal: React.FC<KarigarPortalProps> = ({
               {photoBase64 && (
                 <div className="mt-2 flex items-center gap-3">
                   <div className="relative w-20 h-20 rounded-xl overflow-hidden border border-[#D4AF37]/40 shrink-0">
-                    <img src={photoBase64} alt="Preview" className="h-full w-full object-cover" />
+                    <img src={normalizePhotoSrc(photoBase64)} alt="Preview" className="h-full w-full object-cover" />
                     <button
                       type="button"
                       onClick={() => setPhotoBase64(undefined)}
