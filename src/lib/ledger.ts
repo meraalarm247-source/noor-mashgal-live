@@ -163,21 +163,71 @@ export function calculateKarigarSummary(
   };
 }
 
-export async function compressImageToBase64(file: File, maxDim = 800, quality = 0.65): Promise<string> {
+export function normalizePhotoSrc(photo?: string | null): string | undefined {
+  if (!photo) return undefined;
+  const trimmed = photo.trim();
+  if (!trimmed) return undefined;
+  if (trimmed.startsWith('data:') || trimmed.startsWith('http://') || trimmed.startsWith('https://')) {
+    return trimmed;
+  }
+  return `data:image/jpeg;base64,${trimmed}`;
+}
+
+function encodeCanvasUnderLimit(canvas: HTMLCanvasElement, initialQuality: number): string {
+  const qualities = [initialQuality, 0.5, 0.36];
+  for (const q of qualities) {
+    const out = canvas.toDataURL('image/jpeg', q);
+    if (out.length <= 260_000) return out;
+  }
+  return canvas.toDataURL('image/jpeg', 0.3);
+}
+
+export async function compressImageToBase64(file: File, maxDim = 720, quality = 0.65): Promise<string> {
+  // Prefer createImageBitmap (natively handles iOS EXIF rotation & HEIC in Safari 17+ with low RAM)
+  if (typeof createImageBitmap === 'function') {
+    try {
+      const bitmap = await createImageBitmap(file);
+      let { width, height } = bitmap;
+      if (width > maxDim || height > maxDim) {
+        if (width >= height) {
+          height = Math.max(1, Math.round((height * maxDim) / width));
+          width = maxDim;
+        } else {
+          width = Math.max(1, Math.round((width * maxDim) / height));
+          height = maxDim;
+        }
+      }
+      const canvas = document.createElement('canvas');
+      canvas.width = width;
+      canvas.height = height;
+      const ctx = canvas.getContext('2d');
+      if (ctx) {
+        ctx.drawImage(bitmap, 0, 0, width, height);
+        bitmap.close();
+        const dataUrl = encodeCanvasUnderLimit(canvas, quality);
+        if (dataUrl && dataUrl.length > 32) return dataUrl;
+      } else {
+        bitmap.close();
+      }
+    } catch {
+      // Fallback to HTMLImageElement below
+    }
+  }
+
   return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onerror = () => reject(new Error('Failed to read image file'));
-    reader.onload = () => {
-      const img = new Image();
-      img.onerror = () => reject(new Error('Invalid image format'));
-      img.onload = () => {
+    const objectUrl = URL.createObjectURL(file);
+    const img = new Image();
+    const cleanup = () => URL.revokeObjectURL(objectUrl);
+
+    img.onload = () => {
+      try {
         let { width, height } = img;
         if (width > maxDim || height > maxDim) {
           if (width >= height) {
-            height = Math.round((height * maxDim) / width);
+            height = Math.max(1, Math.round((height * maxDim) / width));
             width = maxDim;
           } else {
-            width = Math.round((width * maxDim) / height);
+            width = Math.max(1, Math.round((width * maxDim) / height));
             height = maxDim;
           }
         }
@@ -186,16 +236,56 @@ export async function compressImageToBase64(file: File, maxDim = 800, quality = 
         canvas.height = height;
         const ctx = canvas.getContext('2d');
         if (!ctx) {
+          cleanup();
           reject(new Error('Canvas context unavailable'));
           return;
         }
         ctx.drawImage(img, 0, 0, width, height);
-        const dataUrl = canvas.toDataURL('image/jpeg', quality);
+        const dataUrl = encodeCanvasUnderLimit(canvas, quality);
+        cleanup();
         resolve(dataUrl);
-      };
-      img.src = String(reader.result);
+      } catch (err) {
+        cleanup();
+        reject(err);
+      }
     };
-    reader.readAsDataURL(file);
+
+    img.onerror = () => {
+      cleanup();
+      // Final fallback via FileReader
+      const reader = new FileReader();
+      reader.onerror = () => reject(new Error('Photo read failed on device'));
+      reader.onload = () => {
+        const fallbackImg = new Image();
+        fallbackImg.onerror = () => reject(new Error('Unsupported photo format (try JPG/PNG)'));
+        fallbackImg.onload = () => {
+          let { width, height } = fallbackImg;
+          if (width > maxDim || height > maxDim) {
+            if (width >= height) {
+              height = Math.max(1, Math.round((height * maxDim) / width));
+              width = maxDim;
+            } else {
+              width = Math.max(1, Math.round((width * maxDim) / height));
+              height = maxDim;
+            }
+          }
+          const canvas = document.createElement('canvas');
+          canvas.width = width;
+          canvas.height = height;
+          const ctx = canvas.getContext('2d');
+          if (!ctx) {
+            reject(new Error('Canvas unavailable'));
+            return;
+          }
+          ctx.drawImage(fallbackImg, 0, 0, width, height);
+          resolve(encodeCanvasUnderLimit(canvas, quality));
+        };
+        fallbackImg.src = String(reader.result);
+      };
+      reader.readAsDataURL(file);
+    };
+
+    img.src = objectUrl;
   });
 }
 

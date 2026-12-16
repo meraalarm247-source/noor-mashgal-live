@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { CheckCircle2, Edit3, Image as ImageIcon, Search, X, AlertTriangle } from 'lucide-react';
 import { t } from '../lib/i18n';
-import { effectiveWorkPercentage, formatDateShort, formatSAR } from '../lib/ledger';
+import { effectiveWorkPercentage, formatDateShort, formatSAR, normalizePhotoSrc } from '../lib/ledger';
 import type { EditRequest, Karigar, Language, WorkItem } from '../types/shop';
 
 interface MalikStockTabProps {
@@ -108,14 +108,14 @@ export const MalikStockTab: React.FC<MalikStockTabProps> = ({
                 className="rounded-3xl border border-[#D4AF37]/25 bg-white dark:bg-[#2C1E1E] p-5 flex flex-col justify-between gap-4"
               >
                 <div className="flex items-start gap-3.5">
-                  {w.photoBase64 ? (
+                  {normalizePhotoSrc(w.photoBase64) ? (
                     <button
                       type="button"
-                      onClick={() => setPreviewPhoto(w.photoBase64!)}
+                      onClick={() => setPreviewPhoto(normalizePhotoSrc(w.photoBase64)!)}
                       className="h-16 w-16 shrink-0 rounded-2xl overflow-hidden border border-[#D4AF37]/30 bg-black/20"
                     >
                       <img
-                        src={w.photoBase64}
+                        src={normalizePhotoSrc(w.photoBase64)}
                         alt={w.title}
                         referrerPolicy="no-referrer"
                         className="h-full w-full object-cover"

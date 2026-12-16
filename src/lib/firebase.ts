@@ -14,6 +14,7 @@ import {
   initializeFirestore,
   persistentLocalCache,
   persistentMultipleTabManager,
+  persistentSingleTabManager,
   doc,
   collection,
   type Firestore,
@@ -33,24 +34,7 @@ const firebaseConfig = {
 
 const app: FirebaseApp = getApps().length ? getApp() : initializeApp(firebaseConfig);
 
-let dbInstance: Firestore;
-try {
-  dbInstance = initializeFirestore(app, {
-    localCache: persistentLocalCache({
-      tabManager: persistentMultipleTabManager(),
-    }),
-  });
-} catch {
-  dbInstance = getFirestore(app);
-}
-
-export const db: Firestore = dbInstance;
-export const auth: Auth = getAuth(app);
-
-export const googleProvider = new GoogleAuthProvider();
-googleProvider.setCustomParameters({ prompt: 'select_account' });
-
-export function isIOSStandalone(): boolean {
+function isIOSStandalone(): boolean {
   if (typeof window === 'undefined') return false;
   const ua = window.navigator.userAgent.toLowerCase();
   const isIOS = /iphone|ipad|ipod/.test(ua);
@@ -60,11 +44,34 @@ export function isIOSStandalone(): boolean {
   return isIOS && standalone;
 }
 
-export async function signInWithGoogleSmart(): Promise<User | null> {
-  if (isIOSStandalone()) {
-    await signInWithRedirect(auth, googleProvider);
-    return null;
+let dbInstance: Firestore;
+try {
+  dbInstance = initializeFirestore(app, {
+    localCache: persistentLocalCache({
+      tabManager: isIOSStandalone()
+        ? persistentSingleTabManager({})
+        : persistentMultipleTabManager(),
+    }),
+  });
+} catch {
+  try {
+    dbInstance = initializeFirestore(app, {
+      localCache: persistentLocalCache({
+        tabManager: persistentSingleTabManager({}),
+      }),
+    });
+  } catch {
+    dbInstance = getFirestore(app);
   }
+}
+
+export const db: Firestore = dbInstance;
+export const auth: Auth = getAuth(app);
+
+export const googleProvider = new GoogleAuthProvider();
+googleProvider.setCustomParameters({ prompt: 'select_account' });
+
+export async function signInWithGoogleSmart(): Promise<User | null> {
   try {
     const result = await signInWithPopup(auth, googleProvider);
     return result.user;
@@ -72,8 +79,7 @@ export async function signInWithGoogleSmart(): Promise<User | null> {
     const code = (err as { code?: string })?.code ?? '';
     if (
       code === 'auth/popup-blocked' ||
-      code === 'auth/operation-not-supported-in-this-environment' ||
-      code === 'auth/cancelled-popup-request'
+      code === 'auth/operation-not-supported-in-this-environment'
     ) {
       await signInWithRedirect(auth, googleProvider);
       return null;

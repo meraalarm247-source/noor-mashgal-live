@@ -28,6 +28,7 @@ import {
   formatDateShort,
   formatSAR,
   getWorkKarigarShare,
+  normalizePhotoSrc,
 } from '../lib/ledger';
 import type {
   EditRequest,
@@ -91,6 +92,7 @@ export const KarigarPortal: React.FC<KarigarPortalProps> = ({
   const [title, setTitle] = useState('');
   const [bookedAmount, setBookedAmount] = useState('');
   const [photoBase64, setPhotoBase64] = useState<string | undefined>(undefined);
+  const [photoError, setPhotoError] = useState<string | null>(null);
   const [compressing, setCompressing] = useState(false);
   const [submitting, setSubmitting] = useState(false);
 
@@ -457,14 +459,14 @@ export const KarigarPortal: React.FC<KarigarPortalProps> = ({
                       className="rounded-3xl border border-[#D4AF37]/25 bg-white dark:bg-[#2C1E1E] p-5 flex flex-col justify-between gap-4"
                     >
                       <div className="flex items-start gap-3.5">
-                        {w.photoBase64 ? (
+                        {normalizePhotoSrc(w.photoBase64) ? (
                           <button
                             type="button"
-                            onClick={() => setPreviewPhoto(w.photoBase64!)}
+                            onClick={() => setPreviewPhoto(normalizePhotoSrc(w.photoBase64)!)}
                             className="h-16 w-16 shrink-0 rounded-2xl overflow-hidden border border-[#D4AF37]/30"
                           >
                             <img
-                              src={w.photoBase64}
+                              src={normalizePhotoSrc(w.photoBase64)}
                               alt={w.title}
                               referrerPolicy="no-referrer"
                               className="h-full w-full object-cover"
@@ -566,6 +568,7 @@ export const KarigarPortal: React.FC<KarigarPortalProps> = ({
             setTitle('');
             setBookedAmount('');
             setPhotoBase64(undefined);
+            setPhotoError(null);
             setShowAddWork(true);
           }}
           className="flex flex-col items-center justify-center min-h-[48px]"
@@ -643,36 +646,51 @@ export const KarigarPortal: React.FC<KarigarPortalProps> = ({
 
             <div>
               <label className="block text-xs font-semibold mb-1.5">{tr.addPhoto}</label>
-              <label className="min-h-[48px] px-4 rounded-xl border border-dashed border-[#D4AF37]/50 flex items-center justify-center gap-2 text-xs font-semibold cursor-pointer hover:bg-black/5 dark:hover:bg-white/5">
-                <Camera className="h-4 w-4 text-[#D4AF37]" />
+              <div className="relative min-h-[48px] px-4 rounded-xl border border-dashed border-[#D4AF37]/50 flex items-center justify-center gap-2 text-xs font-semibold hover:bg-black/5 dark:hover:bg-white/5 overflow-hidden">
+                <Camera className="h-4 w-4 text-[#D4AF37] shrink-0" />
                 <span>{compressing ? tr.compressingPhoto : tr.addPhoto}</span>
                 <input
                   type="file"
                   accept="image/*"
-                  className="hidden"
+                  aria-label={tr.addPhoto}
+                  className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
                   onChange={async (e) => {
-                    const file = e.target.files?.[0];
+                    const input = e.currentTarget;
+                    const file = input.files?.[0];
+                    input.value = '';
                     if (!file) return;
+                    setPhotoError(null);
                     setCompressing(true);
                     try {
-                      const b64 = await compressImageToBase64(file, 800, 0.65);
+                      const b64 = await compressImageToBase64(file, 720, 0.65);
                       setPhotoBase64(b64);
+                    } catch (err) {
+                      setPhotoBase64(undefined);
+                      setPhotoError((err as Error).message || 'Could not process photo');
                     } finally {
                       setCompressing(false);
                     }
                   }}
                 />
-              </label>
+              </div>
+              {photoError && (
+                <p className="mt-2 text-xs text-red-600 dark:text-red-400 font-medium">{photoError}</p>
+              )}
               {photoBase64 && (
-                <div className="mt-2 relative w-24 h-24 rounded-xl overflow-hidden border border-[#D4AF37]/40">
-                  <img src={photoBase64} alt="Preview" className="h-full w-full object-cover" />
-                  <button
-                    type="button"
-                    onClick={() => setPhotoBase64(undefined)}
-                    className="absolute top-1 right-1 h-6 w-6 rounded-full bg-black/70 text-white flex items-center justify-center"
-                  >
-                    <X className="h-3.5 w-3.5" />
-                  </button>
+                <div className="mt-2 flex items-center gap-3">
+                  <div className="relative w-20 h-20 rounded-xl overflow-hidden border border-[#D4AF37]/40 shrink-0">
+                    <img src={photoBase64} alt="Preview" className="h-full w-full object-cover" />
+                    <button
+                      type="button"
+                      onClick={() => setPhotoBase64(undefined)}
+                      className="absolute top-1 right-1 h-6 w-6 rounded-full bg-black/70 text-white flex items-center justify-center"
+                    >
+                      <X className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                  <span className="text-xs font-semibold text-emerald-600 dark:text-emerald-400">
+                    Photo Ready ({Math.round((photoBase64.length * 0.75) / 1024)} KB)
+                  </span>
                 </div>
               )}
             </div>
